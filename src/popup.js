@@ -65,12 +65,59 @@ $("lib").addEventListener("click", async (e) => {
   // can trim/delete from a fresh profile; the player strips it on load.
   const st = await chrome.storage.local.get("osecret");
   const k = st.osecret || "";
+  // Audit r3: point the library at the connected server when there is one.
+  const sv = await chrome.storage.local.get("server");
+  const s = sv.server || {};
+  const su = (s.on && s.url) ? s.url : window.ONETAKE_CONFIG.SUPABASE_URL;
+  const sa = (s.on && s.key) ? s.key : window.ONETAKE_CONFIG.SUPABASE_ANON_KEY;
   chrome.tabs.create({ url: window.ONETAKE_CONFIG.PLAYER_URL + "?owner=" + encodeURIComponent(owner) +
+    "&u=" + encodeURIComponent(su) + "&a=" + encodeURIComponent(sa) +
     "#library" + (k ? "&k=" + encodeURIComponent(k) : "") });
 });
 
 // F30: show the extension version in the footer.
 $("ver").textContent = "v" + chrome.runtime.getManifest().version;
+
+// Audit r3: optional server connection. Local-first default; the popup lets
+// the user attach their own Supabase (or the built-in OneTake cloud) for
+// share links. Recordings always save to disk either way.
+async function loadServer() {
+  const st = await chrome.storage.local.get("server");
+  const s = st.server || {};
+  $("srv_on").checked = !!s.on;
+  $("srv_url").value = s.url || "";
+  $("srv_key").value = s.key || "";
+  if (s.on && s.url && s.key) $("srv_status").textContent = "Connected: " + s.url;
+}
+$("srv_use").addEventListener("click", () => {
+  $("srv_url").value = window.ONETAKE_CONFIG.SUPABASE_URL;
+  $("srv_key").value = window.ONETAKE_CONFIG.SUPABASE_ANON_KEY;
+  $("srv_on").checked = true;
+  $("srv_status").textContent = "OneTake cloud filled in. Save to connect.";
+});
+$("srv_save").addEventListener("click", async () => {
+  const url = $("srv_url").value.trim().replace(/\/+$/, "");
+  const key = $("srv_key").value.trim();
+  const on = $("srv_on").checked;
+  if (on && (!url || !key)) { $("srv_status").textContent = "Need both URL and anon key."; return; }
+  await chrome.storage.local.set({ server: { on, url, key } });
+  $("srv_status").textContent = on ? ("Connected: " + url) : "Disconnected. Local only.";
+});
+$("srv_test").addEventListener("click", async () => {
+  const url = $("srv_url").value.trim().replace(/\/+$/, "");
+  const key = $("srv_key").value.trim();
+  $("srv_status").textContent = "Testing...";
+  try {
+    const r = await fetch(url + "/rest/v1/videos?select=id&limit=1",
+      { headers: { apikey: key, Authorization: "***" + key } });
+    $("srv_status").textContent = r.ok
+      ? "Server OK (" + r.status + "). Share links will work."
+      : "Server answered " + r.status + " - wrong URL or key?";
+  } catch (e) {
+    $("srv_status").textContent = "Unreachable: " + e.message;
+  }
+});
+loadServer().catch(() => {});
 
 async function getOwner() {
   const s = await chrome.storage.local.get("owner");
