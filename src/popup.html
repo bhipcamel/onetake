@@ -1,0 +1,41 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8">
+<link rel="stylesheet" href="popup.css">
+</head>
+<body>
+<header>
+  <img src="../icons/icon48.png" width="28" height="28" alt="">
+  <h1>OneTake</h1>
+  <span class="tag">free screen recorder</span>
+</header>
+
+<div class="card">
+  <label class="field">
+    <span>Record</span>
+    <select id="source">
+      <option value="browser">Screen / Tab / Window picker</option>
+      <option value="screen">Entire screen</option>
+      <option value="window">A window</option>
+      <option value="tab">A browser tab</option>
+    </select>
+  </label>
+  <label class="row"><input type="checkbox" id="camera" checked> Webcam bubble</label>
+  <label class="row"><input type="checkbox" id="mic" checked> Microphone</label>
+  <label class="row"><input type="checkbox" id="sysaudio" checked> System audio</label>
+  <button id="start" class="primary">Start recording</button>
+  <p id="hint" class="hint">Chrome will ask which screen, tab or window to capture.</p>
+</div>
+
+<footer>
+  <a id="lib" href="#">My recordings</a>
+  <span class="dot">&middot;</span>
+  <span id="ver"></span>
+  <span class="dot">&middot;</span>
+  <span>100% free</span>
+</footer>
+<script src="config.js"></script>
+<script src="popup.js"></script>
+</body>
+</html>
