@@ -8,6 +8,9 @@ header h1 { font-size: 16px; font-weight: 700; }
 .field { display: block; margin-bottom: 10px; }
 .field span { display: block; font-weight: 600; margin-bottom: 4px; }
 select { width: 100%; padding: 8px; border: 1px solid #c9cddd; border-radius: 8px; background: #fff; font: inherit; }
+input[type="url"], input[type="text"] { width: 100%; padding: 8px; border: 1px solid #c9cddd; border-radius: 8px; background: #fff; font: inherit; }
+button.secondary { padding: 8px 10px; border: 1px solid #c9cddd; border-radius: 8px; background: #fff; color: #1c1e26; font: 600 12px "Segoe UI", system-ui, sans-serif; cursor: pointer; }
+button.secondary:hover { background: #eef0f8; }
 .row { display: flex; align-items: center; gap: 8px; margin: 7px 0; }
 button.primary { width: 100%; margin-top: 10px; padding: 10px; border: 0; border-radius: 10px; background: #4f46e5; color: #fff; font: 600 14px "Segoe UI", system-ui, sans-serif; cursor: pointer; }
 button.primary:hover { background: #4338ca; }
