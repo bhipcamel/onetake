@@ -1,0 +1,41 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8">
+<title>OneTake recording</title>
+<link rel="stylesheet" href="recorder.css">
+</head>
+<body>
+<video id="camview" muted playsinline></video>
+<canvas id="stage"></canvas>
+
+<div id="gate">
+  <div class="gatecard">
+    <h2>OneTake recording</h2>
+    <p id="gatesub">Chrome will ask which screen, tab or window to capture.</p>
+    <button id="begin" class="primary">Start capture</button>
+  </div>
+</div>
+
+<div id="bar">
+  <span id="rec-dot" class="dot"></span>
+  <span id="timer">0:00</span>
+  <button id="pause" class="ghost">Pause</button>
+  <button id="stop" class="danger">Stop &amp; share</button>
+  <span id="status">Starting capture&hellip;</span>
+</div>
+
+<div id="done" hidden>
+  <h2>Your OneTake is ready</h2>
+  <input id="link" readonly>
+  <button id="copy">Copy link</button>
+  <button id="open">Open player</button>
+  <a id="mylib" target="_blank" rel="noopener">My library</a>
+  <button id="new" class="ghost">Record another</button>
+  <p id="upstatus"></p>
+</div>
+
+<script src="config.js"></script>
+<script src="recorder.js"></script>
+</body>
+</html>
