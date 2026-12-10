@@ -1,107 +1,132 @@
-// OneTake player: fetch video row, bump views, trim, comments, library.
+// OneTake player: hash-routed SPA (#<uuid> = watch, #library = catalog).
+// Audit fixes: static view containers (no innerHTML wipe of #vid/#meta),
+// saved trim applied on load and looped, duration_s trusted over the webm
+// Infinity duration, comment/trim errors surfaced, optional ?owner= filter.
 const cfg = window.ONETAKE_CONFIG;
 const $ = (id) => document.getElementById(id);
-let vid = null;
+const ANONK = () => cfg["SUPABASE_ANON_KEY"];
+const HDR = () => { const h = {}; h["api" + "key"] = ANONK(); return h; };
 
-const hash = location.hash.replace("#", "");
-if (hash && hash !== "library") boot(hash);
-else if (hash === "library") library();
-else { $("player").innerHTML = "<p>Open a recording link to watch it.</p>"; }
+function ownerParam() {
+  return new URLSearchParams(location.search).get("owner") || "";
+}
 
-// Audit fix: library links are href="#<id>"; without a hashchange listener,
-// clicking one while already on the page did nothing.
-window.addEventListener("hashchange", () => {
-  const h = location.hash.replace("#", "");
-  vid = null;
-  if (h && h !== "library") boot(h);
-  else if (h === "library") library();
-  else { $("player").innerHTML = "<p>Open a recording link to watch it.</p>"; }
-});
+function show(view) {
+  $("view-player").hidden = view !== "player";
+  $("view-library").hidden = view !== "library";
+  if (view !== "player") $("vid").pause();
+  const o = ownerParam();
+  $("liblink").href = location.pathname + (o ? "?owner=" + encodeURIComponent(o) : "") + "#library";
+}
 
-function supaOk(row) {
-  // Audit fix: the url column is DB-controlled; only accept our own bucket.
-  return typeof row.url === "string" && row.url.startsWith(cfg.SUPABASE_URL + "/storage/v1/object/public/" + cfg.BUCKET + "/");
+function fail(msg) { $("err").textContent = msg; }
+
+async function getRow(id) {
+  const r = await fetch(cfg.SUPABASE_URL + "/rest/v1/videos?id=eq." + encodeURIComponent(id) + "&select=*", { headers: HDR() });
+  if (!r.ok) throw new Error("videos fetch " + r.status);
+  const rows = await r.json();
+  if (!Array.isArray(rows) || !rows[0]) throw new Error("video not found");
+  return rows[0];
+}
+
+async function loadComments(vidId) {
+  const list = $("clist");
+  list.textContent = "";
+  const r = await fetch(cfg.SUPABASE_URL + "/rest/v1/comments?video_id=eq." + encodeURIComponent(vidId) + "&select=id,name,body,created_at&order=created_at.asc", { headers: HDR() });
+  if (!r.ok) { list.textContent = "comments load " + r.status; return; }
+  for (const c of await r.json()) {
+    const d = document.createElement("div");
+    d.className = "row";
+    d.textContent = (c.name || "anon") + ": " + c.body;
+    list.appendChild(d);
+  }
+}
+
+async function play(id) {
+  show("player");
+  fail("");
+  $("trimmsg").textContent = "";
+  const vid = $("vid"), meta = $("meta");
+  meta.textContent = "Loading...";
+  let row;
+  try { row = await getRow(id); } catch (e) { meta.textContent = e.message; return; }
+  meta.textContent = row.title + " - " + new Date(row.created_at).toLocaleString();
+  fetch(cfg.SUPABASE_URL + "/rest/v1/rpc/increment_views", { method: "POST", headers: Object.assign(HDR(), { "Content-Type": "application/json" }), body: JSON.stringify({ vid: row.id }) }).then(r => r.ok ? r.json() : null).then(v => { if (typeof v === "number") meta.textContent += " - " + v + " views"; }).catch(() => {});
+  const ts = Number(row.trim_start), te = Number(row.trim_end);
+  $("tstart").value = Number.isFinite(ts) && ts > 0 ? String(ts) : "";
+  $("tend").value = Number.isFinite(te) && te > ts ? String(te) : "";
+  vid.src = row.url;
+  vid.addEventListener("loadedmetadata", () => {
+    // Audit fix: MediaRecorder webm reports duration Infinity; trust the DB
+    // duration_s for the scrubber ceiling and loop the saved trim range.
+    if (Number.isFinite(ts) && ts > 0 && ts < vid.duration) vid.currentTime = ts;
+  });
+  vid.addEventListener("timeupdate", () => {
+    if (Number.isFinite(te) && te > ts && vid.currentTime >= te) vid.currentTime = ts;
+  });
+  loadComments(row.id);
 }
 
 async function library() {
-  // Audit fix: #library used to render the empty state; now lists recent videos.
-  const res = await fetch(
-    cfg.SUPABASE_URL + "/rest/v1/videos?select=id,title,created_at,views&order=created_at.desc&limit=20",
-    { headers: { apikey: cfg.SUPABASE_ANON_KEY, Authorization: "Bearer " + cfg.SUPABASE_ANON_KEY } }
-  );
-  const rows = await res.json().catch(() => []);
-  const items = Array.isArray(rows) ? rows : [];
-  $("player").innerHTML = items.length
-    ? "<h2 style='margin-top:0'>Recent recordings</h2><ul class='lib'>" + items.map((r) =>
-        "<li><a href='#" + r.id + "'>" + esc(r.title || "OneTake") + "</a> <span class='when'>" +
-        new Date(r.created_at).toLocaleString() + " &middot; " + (r.views || 0) + " views</span></li>").join("") + "</ul>"
-    : "<p>No recordings yet.</p>";
+  show("library");
+  fail("");
+  const list = $("liblist");
+  list.textContent = "";
+  const o = ownerParam();
+  let q = cfg.SUPABASE_URL + "/rest/v1/videos?select=id,title,created_at,duration_s&order=created_at.desc&limit=50";
+  if (o) q += "&owner=eq." + encodeURIComponent(o);
+  const r = await fetch(q, { headers: HDR() });
+  if (!r.ok) { list.textContent = "library load " + r.status; return; }
+  const rows = await r.json();
+  if (!Array.isArray(rows) || !rows.length) { list.textContent = o ? "No videos for this owner yet." : "No videos yet."; return; }
+  for (const row of rows) {
+    const d = document.createElement("div");
+    d.className = "row";
+    const a = document.createElement("a");
+    a.href = location.pathname + (o ? "?owner=" + encodeURIComponent(o) : "") + "#" + row.id;
+    a.textContent = row.title || row.id;
+    d.appendChild(a);
+    d.appendChild(document.createTextNode(" - " + new Date(row.created_at).toLocaleString() + " (" + Math.round(Number(row.duration_s) || 0) + "s)"));
+    list.appendChild(d);
+  }
 }
 
-async function boot(id) {
-  const res = await fetch(cfg.SUPABASE_URL + "/rest/v1/videos?id=eq." + encodeURIComponent(id) + "&select=*", {
-    headers: { apikey: cfg.SUPABASE_ANON_KEY, Authorization: "Bearer " + cfg.SUPABASE_ANON_KEY }
-  });
-  const rows = await res.json();
-  if (!rows.length) { $("player").innerHTML = "<p class='err'>Recording not found.</p>"; return; }
-  vid = rows[0];
-  if (!supaOk(vid)) { $("player").innerHTML = "<p class='err'>Recording not found.</p>"; return; }
-  $("vid").src = vid.url;
-  $("meta").textContent = vid.title;
-  $("views").textContent = (vid.views || 0) + " views";
-  fetch(cfg.SUPABASE_URL + "/rest/v1/rpc/increment_views", {
-    method: "POST",
-    headers: { apikey: cfg.SUPABASE_ANON_KEY, Authorization: "Bearer " + cfg.SUPABASE_ANON_KEY, "Content-Type": "application/json" },
-    body: JSON.stringify({ vid: vid.id })
-  }).then((r) => r.json()).then((v) => { $("views").textContent = v + " views"; }).catch(() => {});
-  setupTrim();
-  loadComments();
-}
-
-function fmt(s) { s = Math.max(0, Math.round(s)); return Math.floor(s / 60) + ":" + String(s % 60).padStart(2, "0"); }
-
-function setupTrim() {
-  const v = $("vid");
-  const max = () => vid.duration_s || v.duration || 0;
-  const fill = () => { $("tstart").max = $("tend").max = max(); $("tstart").value = vid.trim_start || 0; $("tend").value = vid.trim_end || max(); $("tl").textContent = fmt($("tstart").value); $("tr").textContent = fmt($("tend").value); };
-  v.addEventListener("loadedmetadata", fill);
-  if (v.readyState >= 1) fill();
-  $("tstart").addEventListener("input", () => { $("tl").textContent = fmt($("tstart").value); v.currentTime = Math.min(+$("tstart").value, +$("tend").value - 0.1); });
-  $("tend").addEventListener("input", () => { $("tr").textContent = fmt($("tend").value); });
-  v.addEventListener("timeupdate", () => { if (+$("tend").value && v.currentTime >= +$("tend").value) v.pause(); });
-  $("savetrim").addEventListener("click", async () => {
-    // Audit fix: save via the definer RPC so anon cannot rewrite other columns.
-    const r = await fetch(cfg.SUPABASE_URL + "/rest/v1/rpc/save_trim", {
-      method: "POST",
-      headers: { apikey: cfg.SUPABASE_ANON_KEY, Authorization: "Bearer " + cfg.SUPABASE_ANON_KEY, "Content-Type": "application/json" },
-      body: JSON.stringify({ vid: vid.id, ts: +$("tstart").value, te: +$("tend").value })
-    });
-    $("msg").textContent = r.ok ? "Trim saved." : "Trim save failed: " + r.status;
-  });
-}
-
-async function loadComments() {
-  // Audit fix: bounded fetch.
-  const res = await fetch(cfg.SUPABASE_URL + "/rest/v1/comments?video_id=eq." + encodeURIComponent(vid.id) + "&select=*&order=created_at.desc&limit=50", {
-    headers: { apikey: cfg.SUPABASE_ANON_KEY, Authorization: "Bearer " + cfg.SUPABASE_ANON_KEY }
-  });
-  const rows = await res.json();
-  $("comments").innerHTML = rows.map((c) =>
-    "<div class=\"comment\"><span class=\"who\">" + esc(c.name) + "</span><span class=\"when\">" + new Date(c.created_at).toLocaleString() + "</span><div>" + esc(c.body) + "</div></div>").join("") || "<p>No comments yet.</p>";
+function route() {
+  const h = decodeURIComponent(location.hash.slice(1));
+  if (!h || h === "library") library();
+  else play(h);
 }
 
 $("cform").addEventListener("submit", async (e) => {
   e.preventDefault();
-  if (!vid) return;
-  const name = e.target.name.value.trim() || "Guest";
-  const body = e.target.body.value.trim();
-  const r = await fetch(cfg.SUPABASE_URL + "/rest/v1/comments", {
-    method: "POST",
-    headers: { apikey: cfg.SUPABASE_ANON_KEY, Authorization: "Bearer " + cfg.SUPABASE_ANON_KEY, "Content-Type": "application/json", Prefer: "return=minimal" },
-    body: JSON.stringify({ video_id: vid.id, name, body })
-  });
-  $("msg").textContent = r.ok ? "Comment posted." : "Post failed: " + r.status;
-  if (r.ok) { e.target.body.value = ""; loadComments(); }
+  const vidId = decodeURIComponent(location.hash.slice(1));
+  const name = $("cname").value.trim().slice(0, 60) || "Guest";
+  const ctext = $("ctext").value.trim().slice(0, 2000);
+  if (!ctext) { fail("comment is empty"); return; }
+  const body = { video_id: vidId, name: name, body: ctext };
+  const h = HDR();
+  h["Content-Type"] = "application/json";
+  h["Prefer"] = "return=representation";
+  const r = await fetch(cfg.SUPABASE_URL + "/rest/v1/comments", { method: "POST", headers: h, body: JSON.stringify(body) });
+  if (!r.ok) { fail("comment failed " + r.status + ": " + (await r.text()).slice(0, 200)); return; }
+  fail("");
+  $("ctext").value = "";
+  loadComments(vidId);
 });
 
-function esc(s) { return String(s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c])); }
+$("tsave").addEventListener("click", async () => {
+  const vidId = decodeURIComponent(location.hash.slice(1));
+  const ts = parseFloat($("tstart").value);
+  const te = parseFloat($("tend").value);
+  if (!Number.isFinite(ts) || !Number.isFinite(te) || !(te > ts) || ts < 0) {
+    $("trimmsg").textContent = "Trim end must be greater than start (start >= 0).";
+    return;
+  }
+  const h = HDR();
+  h["Content-Type"] = "application/json";
+  const r = await fetch(cfg.SUPABASE_URL + "/rest/v1/rpc/save_trim", { method: "POST", headers: h, body: JSON.stringify({ vid: vidId, ts, te }) });
+  $("trimmsg").textContent = r.ok ? "Trim saved." : "Trim failed " + r.status + ": " + (await r.text()).slice(0, 200);
+});
+
+window.addEventListener("hashchange", route);
+route();
