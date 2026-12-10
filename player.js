@@ -8,6 +8,16 @@ if (hash && hash !== "library") boot(hash);
 else if (hash === "library") library();
 else { $("player").innerHTML = "<p>Open a recording link to watch it.</p>"; }
 
+// Audit fix: library links are href="#<id>"; without a hashchange listener,
+// clicking one while already on the page did nothing.
+window.addEventListener("hashchange", () => {
+  const h = location.hash.replace("#", "");
+  vid = null;
+  if (h && h !== "library") boot(h);
+  else if (h === "library") library();
+  else { $("player").innerHTML = "<p>Open a recording link to watch it.</p>"; }
+});
+
 function supaOk(row) {
   // Audit fix: the url column is DB-controlled; only accept our own bucket.
   return typeof row.url === "string" && row.url.startsWith(cfg.SUPABASE_URL + "/storage/v1/object/public/" + cfg.BUCKET + "/");
@@ -26,7 +36,6 @@ async function library() {
         "<li><a href='#" + r.id + "'>" + esc(r.title || "OneTake") + "</a> <span class='when'>" +
         new Date(r.created_at).toLocaleString() + " &middot; " + (r.views || 0) + " views</span></li>").join("") + "</ul>"
     : "<p>No recordings yet.</p>";
-  document.querySelector("h2:not(.lib h2)") ;
 }
 
 async function boot(id) {
