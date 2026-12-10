@@ -1,0 +1,59 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>OneTake player</title>
+<style>
+:root { color-scheme: light; }
+* { box-sizing: border-box; margin: 0; }
+body { font: 14px/1.5 "Segoe UI", system-ui, sans-serif; background: #f6f7fb; color: #1c1e26; }
+.wrap { max-width: 880px; margin: 0 auto; padding: 20px 16px 60px; }
+header { display: flex; align-items: center; gap: 10px; margin-bottom: 16px; }
+header h1 { font-size: 18px; }
+.badge { font-size: 10px; color: #4f46e5; background: #eef0ff; border-radius: 999px; padding: 3px 9px; }
+video { width: 100%; border-radius: 12px; background: #000; }
+.bar { display: flex; align-items: center; gap: 12px; margin: 10px 0 4px; font-size: 12px; color: #4b5063; }
+.trim { display: flex; align-items: center; gap: 8px; font-size: 12px; color: #4b5063; margin: 6px 0 18px; flex-wrap: wrap; }
+.trim input[type=range] { width: 220px; }
+button { padding: 8px 14px; border: 0; border-radius: 9px; background: #4f46e5; color: #fff; font: 600 12px "Segoe UI", system-ui, sans-serif; cursor: pointer; }
+button.ghost { background: #e7e9f4; color: #1c1e26; }
+h2 { font-size: 15px; margin: 22px 0 8px; }
+.comment { background: #fff; border: 1px solid #e4e6ef; border-radius: 10px; padding: 10px 12px; margin: 8px 0; }
+.comment .who { font-weight: 600; font-size: 12px; }
+.comment .when { font-size: 11px; color: #8a8fa3; margin-left: 6px; }
+form.comment-form { display: flex; gap: 8px; margin: 10px 0; flex-wrap: wrap; }
+form.comment-form input, form.comment-form textarea { padding: 9px; border: 1px solid #c9cddd; border-radius: 9px; font: inherit; }
+form.comment-form input[name=name] { width: 140px; }
+form.comment-form textarea { flex: 1; min-width: 220px; min-height: 40px; }
+#msg { font-size: 12px; color: #4f46e5; min-height: 16px; }
+.err { color: #b91c1c; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header><h1>OneTake</h1><span class="badge">free screen recorder</span></header>
+  <div id="player">
+    <video id="vid" controls playsinline></video>
+    <div class="bar"><span id="meta"></span><span id="views"></span></div>
+    <div class="trim">
+      <span>Trim:</span>
+      <span id="tl">0:00</span><input id="tstart" type="range" min="0" max="0" step="0.5" value="0">
+      <input id="tend" type="range" min="0" max="0" step="0.5" value="0">
+      <span id="tr">0:00</span>
+      <button id="savetrim" class="ghost">Save trim</button>
+    </div>
+  </div>
+  <h2>Comments</h2>
+  <form class="comment-form" id="cform">
+    <input name="name" placeholder="Your name">
+    <textarea name="body" placeholder="Add a comment..." required></textarea>
+    <button type="submit">Post</button>
+  </form>
+  <p id="msg"></p>
+  <div id="comments"></div>
+</div>
+<script src="config.js"></script>
+<script src="player.js"></script>
+</body>
+</html>
