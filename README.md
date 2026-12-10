@@ -10,6 +10,15 @@ view counts, comments and trim. 100% free, no account needed to watch.
 - `supabase/schema.sql` - tables, RLS, view counter RPC, storage bucket policy
 - `icons/` - store icons
 
+## For users: zero setup
+1. Install the extension. That is the whole setup.
+2. Record: popup > Start recording. The file saves to `Downloads/OneTake/` on your disk.
+3. Want a share link instead of just a file? Open the popup and press
+   "Turn on share links (OneTake cloud)" - one button, no account, no keys.
+   Recordings then also upload and get a link; local copies stay on your disk.
+4. Running your own server? Popup > Advanced: my own server > URL + anon key > Save.
+   Share links work against it; without any server the extension stays local-only.
+
 ## One-time setup (Tyler's stack, all free)
 1. Supabase: create project (chipcamel@gmail.com). SQL Editor: paste `supabase/schema.sql`, run.
 2. Project Settings > API: copy project URL + anon key into `src/config.js` and `player/config.js`
