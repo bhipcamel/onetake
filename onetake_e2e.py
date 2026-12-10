@@ -127,6 +127,11 @@ try:
     rws = websocket.create_connection(rt["webSocketDebuggerUrl"], timeout=10)
     time.sleep(3)
     print("[e2e] recorder page:", ev(rws, "document.title"), "| gate:", ev(rws, "!document.getElementById('gate').hidden"))
+    # Audit r3: ONETAKE_E2E_SERVER=1 exercises the connected-server path
+    # (upload + share row); default run proves the local-only path.
+    if os.environ.get("ONETAKE_E2E_SERVER"):
+        ev(rws, "chrome.storage.local.set({server:{on:true,url:%s,key:%s}})" % (json.dumps(url), json.dumps(key)))
+        print("[e2e] server connected in profile")
 
     # Audit fix: supabase row poller defined + baseline captured BEFORE the
     # recording lands, so a fast upload cannot be mistaken for the pre-existing
