@@ -28,6 +28,22 @@
   <p id="hint" class="hint">Chrome will ask which screen, tab or window to capture.</p>
 </div>
 
+<div class="card">
+  <label class="row"><input type="checkbox" id="srv_on"> Connect a server (share links)</label>
+  <label class="field"><span>Server URL</span>
+    <input id="srv_url" type="url" placeholder="https://your-project.supabase.co">
+  </label>
+  <label class="field"><span>Anon key</span>
+    <input id="srv_key" type="text" placeholder="sb_publishable_...">
+  </label>
+  <div class="row">
+    <button id="srv_use" class="secondary">Use OneTake cloud</button>
+    <button id="srv_save" class="secondary">Save</button>
+    <button id="srv_test" class="secondary">Test</button>
+  </div>
+  <p id="srv_status" class="hint">Local only until a server is connected. Recordings always save to your disk.</p>
+</div>
+
 <footer>
   <a id="lib" href="#">My recordings</a>
   <span class="dot">&middot;</span>
