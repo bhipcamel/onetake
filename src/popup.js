@@ -78,30 +78,42 @@ $("lib").addEventListener("click", async (e) => {
 // F30: show the extension version in the footer.
 $("ver").textContent = "v" + chrome.runtime.getManifest().version;
 
-// Audit r3: optional server connection. Local-first default; the popup lets
-// the user attach their own Supabase (or the built-in OneTake cloud) for
-// share links. Recordings always save to disk either way.
-async function loadServer() {
-  const st = await chrome.storage.local.get("server");
-  const s = st.server || {};
-  $("srv_on").checked = !!s.on;
-  $("srv_url").value = s.url || "";
-  $("srv_key").value = s.key || "";
-  if (s.on && s.url && s.key) $("srv_status").textContent = "Connected: " + s.url;
+// Audit r3: optional server connection. Local-first default. One button
+// connects the built-in OneTake cloud for share links; an advanced
+// disclosure accepts a custom Supabase. Recordings always save to disk.
+function serverLabel(s) {
+  if (s && s.on && s.url) {
+    const name = s.url.indexOf("ytvvutlvwvlitpwkdvov") >= 0 ? "OneTake cloud" : s.url;
+    return "Share links ON (" + name + "). Tap to turn off.";
+  }
+  return "Turn on share links (OneTake cloud)";
 }
-$("srv_use").addEventListener("click", () => {
-  $("srv_url").value = window.ONETAKE_CONFIG.SUPABASE_URL;
-  $("srv_key").value = window.ONETAKE_CONFIG.SUPABASE_ANON_KEY;
-  $("srv_on").checked = true;
-  $("srv_status").textContent = "OneTake cloud filled in. Save to connect.";
+function paintServer(s) {
+  $("srv_connect").textContent = serverLabel(s);
+  $("srv_status").textContent = (s && s.on && s.url)
+    ? "Connected: recordings upload and get share links. Copies always stay on your disk."
+    : "Local only: recordings save to your disk. Turn on share links to upload and share.";
+  $("srv_url").value = (s && s.url) || "";
+  $("srv_key").value = (s && s.key) || "";
+}
+async function loadServer() {
+  paintServer((await chrome.storage.local.get("server")).server);
+}
+$("srv_connect").addEventListener("click", async () => {
+  const s = (await chrome.storage.local.get("server")).server || {};
+  const next = (s.on && s.url)
+    ? { on: false, url: s.url, key: s.key }
+    : { on: true, url: window.ONETAKE_CONFIG.SUPABASE_URL, key: window.ONETAKE_CONFIG.SUPABASE_ANON_KEY };
+  await chrome.storage.local.set({ server: next });
+  paintServer(next);
 });
 $("srv_save").addEventListener("click", async () => {
   const url = $("srv_url").value.trim().replace(/\/+$/, "");
   const key = $("srv_key").value.trim();
-  const on = $("srv_on").checked;
-  if (on && (!url || !key)) { $("srv_status").textContent = "Need both URL and anon key."; return; }
-  await chrome.storage.local.set({ server: { on, url, key } });
-  $("srv_status").textContent = on ? ("Connected: " + url) : "Disconnected. Local only.";
+  if (!url || !key) { $("srv_status").textContent = "Need both URL and anon key."; return; }
+  const next = { on: true, url, key };
+  await chrome.storage.local.set({ server: next });
+  paintServer(next);
 });
 $("srv_test").addEventListener("click", async () => {
   const url = $("srv_url").value.trim().replace(/\/+$/, "");
