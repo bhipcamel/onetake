@@ -1,7 +1,7 @@
 // OneTake player: hash-routed SPA (#<uuid> = watch, #library = catalog).
 // v1.2 audit fixes: route-token guards against stale out-of-order loads,
 // single assigned media listeners (no stacking), trim state shared between
-// save and playback, capability secret (?k=*** cached in localStorage) so
+// save and playback, capability secret (?k=<secret> cached in localStorage) so
 // trim requires ownership, try/catch + in-flight guards on every fetch,
 // view counts rendered in the library.
 const cfg = window.ONETAKE_CONFIG;
@@ -17,13 +17,38 @@ function ownerParam() {
   return new URLSearchParams(location.search).get("owner") || "";
 }
 
-function secretParam() {
+function readK() {
   // Audit fix: the owner uuid is public in URLs; the paired secret is the
-  // actual capability. Carry it in links, cache it per owner locally.
+  // actual capability. Accept ?k= or a #...&k= fragment token, cache it per
+  // owner locally, and strip it from the address bar so copied URLs, history
+  // and Referer do not leak it. Malformed percent-encoding must not throw.
+  let h = "";
+  try { h = decodeURIComponent(location.hash.slice(1)); } catch (e) { return ""; }
+  const kp = h.split("&").find((p) => p.startsWith("k="));
+  if (kp) return kp.slice(2);
+  const q = new URLSearchParams(location.search).get("k");
+  return q || "";
+}
+function cachedK(o) {
+  try { return localStorage.getItem("osec:" + o) || ""; } catch (e) { return ""; }
+}
+function stripK() {
+  try {
+    const url = new URL(location.href);
+    url.searchParams.delete("k");
+    const h = url.hash.slice(1).split("&").filter((p) => p && !p.startsWith("k=")).join("&");
+    url.hash = h ? "#" + h : "";
+    history.replaceState(null, "", url.toString());
+  } catch (e) {}
+}
+function secretParam() {
   const o = ownerParam();
-  const k = new URLSearchParams(location.search).get("k");
-  if (o && k) localStorage.setItem("osec:" + o, k);
-  return (o && localStorage.getItem("osec:" + o)) || "";
+  const k = readK();
+  if (o && k) {
+    try { localStorage.setItem("osec:" + o, k); } catch (e) {}
+    stripK();
+  }
+  return k || cachedK(o) || "";
 }
 
 function show(view) {
@@ -32,18 +57,23 @@ function show(view) {
   if (view !== "player") $("vid").pause();
   const o = ownerParam();
   const k = secretParam();
-  $("liblink").href = location.pathname +
-    (o ? "?owner=" + encodeURIComponent(o) + (k ? "&k=" + encodeURIComponent(k) : "") : "") +
-    "#library";
+  // Audit fix: generated links carry no k; the player keeps the secret
+  // locally for the session instead of re-leaking it into every link.
+  $("liblink").href = location.pathname + (o ? "?owner=" + encodeURIComponent(o) : "") + "#library";
 }
 
 function fail(msg) { $("err").textContent = msg; }
 
 async function getRow(id) {
-  const r = await fetch(cfg.SUPABASE_URL + "/rest/v1/videos?id=eq." + encodeURIComponent(id) + "&select=*", { headers: HDR() });
+  // Audit fix: explicit column list (owner_secret stays server-side) and a
+  // url prefix check so a forged row cannot point <video> anywhere.
+  const r = await fetch(cfg.SUPABASE_URL + "/rest/v1/videos?id=eq." + encodeURIComponent(id) +
+    "&select=id,title,url,duration_s,owner,views,trim_start,trim_end,created_at", { headers: HDR() });
   if (!r.ok) throw new Error("videos fetch " + r.status);
   const rows = await r.json();
   if (!Array.isArray(rows) || !rows[0]) throw new Error("video not found");
+  const pre = cfg.SUPABASE_URL + "/storage/v1/object/public/" + cfg.BUCKET + "/";
+  if (!String(rows[0].url || "").startsWith(pre)) throw new Error("unexpected url for " + id);
   return rows[0];
 }
 
@@ -95,6 +125,10 @@ async function play(id) {
   $("tend").value = "";
   trimState = { ts: null, te: null };
   currentRow = null;
+  // Audit fix: keep trim + comment forms hidden until the row actually
+  // loads, so a failed fetch cannot leave them submittable against null.
+  $("trimpanel").hidden = true;
+  $("cform").hidden = true;
   let row;
   try { row = await getRow(id); } catch (e) {
     if (token === routeToken) meta.textContent = e.message;
@@ -102,6 +136,8 @@ async function play(id) {
   }
   if (token !== routeToken) return;
   currentRow = row;
+  $("trimpanel").hidden = false;
+  $("cform").hidden = false;
   meta.textContent = row.title + " - " + new Date(row.created_at).toLocaleString();
   fetch(cfg.SUPABASE_URL + "/rest/v1/rpc/increment_views", {
     method: "POST",
@@ -145,9 +181,7 @@ async function library() {
       const d = document.createElement("div");
       d.className = "row";
       const a = document.createElement("a");
-      a.href = location.pathname +
-        (o ? "?owner=" + encodeURIComponent(o) + (k ? "&k=" + encodeURIComponent(k) : "") : "") +
-        "#" + row.id;
+      a.href = location.pathname + (o ? "?owner=" + encodeURIComponent(o) : "") + "#" + row.id;
       a.textContent = row.title || row.id;
       d.appendChild(a);
       d.appendChild(document.createTextNode(
@@ -158,8 +192,16 @@ async function library() {
   } catch (e) { list.textContent = "library load failed: " + e.message; }
 }
 
+function routeHash() {
+  // Audit fix: malformed percent-encoding used to throw an uncaught URIError
+  // and kill routing; take only the first fragment segment (the route id).
+  let h = "";
+  try { h = decodeURIComponent(location.hash.slice(1)); } catch (e) { h = ""; }
+  return h.split("&")[0] || "";
+}
+
 function route() {
-  const h = decodeURIComponent(location.hash.slice(1));
+  const h = routeHash();
   if (!h || h === "library") library();
   else play(h);
 }
@@ -167,7 +209,10 @@ function route() {
 $("cform").addEventListener("submit", async (e) => {
   e.preventDefault();
   const btn = e.submitter || document.querySelector("#cform button");
-  const vidId = decodeURIComponent(location.hash.slice(1));
+  // Audit fix: capture the route token BEFORE awaiting, or navigating mid-POST
+  // clears the new video's comment box and reloads the old video's comments.
+  const token = routeToken;
+  const vidId = routeHash();
   const name = $("cname").value.trim().slice(0, 60) || "Guest";
   const ctext = $("ctext").value.trim().slice(0, 2000);
   if (!ctext) { fail("comment is empty"); return; }
@@ -181,16 +226,20 @@ $("cform").addEventListener("submit", async (e) => {
       body: JSON.stringify({ video_id: vidId, name: name, body: ctext })
     });
     if (!r.ok) { fail("comment failed " + r.status + ": " + (await r.text()).slice(0, 200)); return; }
+    if (token !== routeToken) return;
     fail("");
     $("ctext").value = "";
-    loadComments(vidId, routeToken);
+    loadComments(vidId, token);
   } catch (err) { fail("comment failed: " + err.message); }
   finally { if (btn) btn.disabled = false; }
 });
 
 $("tsave").addEventListener("click", async () => {
   const btn = $("tsave");
-  const vidId = decodeURIComponent(location.hash.slice(1));
+  // Audit fix: capture the route token BEFORE awaiting the save, or a
+  // navigation mid-POST applies the old video's trim to the new one.
+  const token = routeToken;
+  const vidId = routeHash();
   const ts = parseFloat($("tstart").value);
   const te = parseFloat($("tend").value);
   const cap = currentRow && Number(currentRow.duration_s) > 0 ? Number(currentRow.duration_s) : 0;
@@ -211,6 +260,7 @@ $("tsave").addEventListener("click", async () => {
       body: JSON.stringify({ vid: vidId, ts, te, p_secret: secretParam() })
     });
     if (!r.ok) { $("trimmsg").textContent = "Trim failed " + r.status + ": " + (await r.text()).slice(0, 200); return; }
+    if (token !== routeToken) return;
     // Audit fix: apply the saved trim immediately instead of waiting for reload.
     trimState = { ts, te };
     if (vid.currentTime < ts || vid.currentTime >= te) vid.currentTime = ts;
