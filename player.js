@@ -4,7 +4,15 @@
 // save and playback, capability secret (?k=<secret> cached in localStorage) so
 // trim requires ownership, try/catch + in-flight guards on every fetch,
 // view counts rendered in the library.
-const cfg = window.ONETAKE_CONFIG;
+const cfg0 = window.ONETAKE_CONFIG;
+// Audit r3: links from a custom-server install embed u=<server url> and
+// a=<anon key> so this shared player can talk to the consumer's own server;
+// without those params it falls back to the built-in OneTake cloud.
+const _otq = new URLSearchParams(location.search);
+const cfg = Object.assign({}, cfg0, {
+  SUPABASE_URL: _otq.get("u") || cfg0.SUPABASE_URL,
+  SUPABASE_ANON_KEY: _otq.get("a") || cfg0.SUPABASE_ANON_KEY
+});
 const $ = (id) => document.getElementById(id);
 const ANONK = () => cfg["SUPABASE_ANON_KEY"];
 const HDR = () => { const h = {}; h["api" + "key"] = ANONK(); return h; };
