@@ -82,10 +82,17 @@ async function loadComments(vidId, token) {
   list.textContent = "";
   try {
     const r = await fetch(cfg.SUPABASE_URL + "/rest/v1/comments?video_id=eq." +
-      encodeURIComponent(vidId) + "&select=id,name,body,created_at&order=created_at.asc", { headers: HDR() });
+      encodeURIComponent(vidId) + "&select=id,name,body,created_at&order=created_at.asc&limit=500", { headers: HDR() });
     if (!r.ok) { list.textContent = "comments load " + r.status; return; }
     if (token !== routeToken) return;
-    for (const c of await r.json()) {
+    const rows = await r.json();
+    if (rows.length >= 500) { // F11: cap the rendered list, say so
+      const note = document.createElement("div");
+      note.className = "row";
+      note.textContent = "Showing the 500 most recent comments.";
+      list.appendChild(note);
+    }
+    for (const c of rows) {
       const d = document.createElement("div");
       d.className = "row";
       d.textContent = (c.name || "anon") + ": " + c.body;
