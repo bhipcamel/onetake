@@ -1,62 +1,55 @@
-<!DOCTYPE html>
+<!doctype html>
 <html lang="en">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>OneTake player</title>
 <style>
-:root { color-scheme: light; }
-* { box-sizing: border-box; margin: 0; }
-body { font: 14px/1.5 "Segoe UI", system-ui, sans-serif; background: #f6f7fb; color: #1c1e26; }
-.wrap { max-width: 880px; margin: 0 auto; padding: 20px 16px 60px; }
-header { display: flex; align-items: center; gap: 10px; margin-bottom: 16px; }
-header h1 { font-size: 18px; }
-.badge { font-size: 10px; color: #4f46e5; background: #eef0ff; border-radius: 999px; padding: 3px 9px; }
-video { width: 100%; border-radius: 12px; background: #000; }
-.bar { display: flex; align-items: center; gap: 12px; margin: 10px 0 4px; font-size: 12px; color: #4b5063; }
-.trim { display: flex; align-items: center; gap: 8px; font-size: 12px; color: #4b5063; margin: 6px 0 18px; flex-wrap: wrap; }
-.trim input[type=range] { width: 220px; }
-button { padding: 8px 14px; border: 0; border-radius: 9px; background: #4f46e5; color: #fff; font: 600 12px "Segoe UI", system-ui, sans-serif; cursor: pointer; }
-button.ghost { background: #e7e9f4; color: #1c1e26; }
-h2 { font-size: 15px; margin: 22px 0 8px; }
-.comment { background: #fff; border: 1px solid #e4e6ef; border-radius: 10px; padding: 10px 12px; margin: 8px 0; }
-.comment .who { font-weight: 600; font-size: 12px; }
-.comment .when { font-size: 11px; color: #8a8fa3; margin-left: 6px; }
-form.comment-form { display: flex; gap: 8px; margin: 10px 0; flex-wrap: wrap; }
-form.comment-form input, form.comment-form textarea { padding: 9px; border: 1px solid #c9cddd; border-radius: 9px; font: inherit; }
-form.comment-form input[name=name] { width: 140px; }
-form.comment-form textarea { flex: 1; min-width: 220px; min-height: 40px; }
-#msg { font-size: 12px; color: #4f46e5; min-height: 16px; }
-.err { color: #b91c1c; }
-ul.lib { list-style: none; padding: 0; }
-ul.lib li { background: #fff; border: 1px solid #e4e6ef; border-radius: 10px; padding: 10px 12px; margin: 8px 0; }
-ul.lib a { color: #4f46e5; font-weight: 600; text-decoration: none; }
-ul.lib .when { font-size: 11px; color: #8a8fa3; margin-left: 6px; }
+  body { font: 15px/1.5 system-ui, sans-serif; margin: 0; background: #111; color: #eee; }
+  header { padding: 10px 16px; background: #1b1b1b; display: flex; gap: 16px; align-items: baseline; }
+  header a { color: #7ec3ff; text-decoration: none; }
+  main { max-width: 900px; margin: 0 auto; padding: 16px; }
+  video { width: 100%; background: #000; border-radius: 8px; }
+  #meta { margin: 10px 0; color: #bbb; }
+  .row { border-bottom: 1px solid #2a2a2a; padding: 8px 0; }
+  .row a { color: #7ec3ff; }
+  form { display: grid; gap: 8px; margin: 16px 0; }
+  input, textarea, button { font: inherit; padding: 8px; border-radius: 6px; border: 1px solid #333; background: #1b1b1b; color: #eee; }
+  button { cursor: pointer; }
+  #trimpanel { display: flex; gap: 8px; margin: 12px 0; }
+  #trimmsg, #err { color: #f9a; }
+  [hidden] { display: none !important; }
 </style>
 </head>
 <body>
-<div class="wrap">
-  <header><h1>OneTake</h1><span class="badge">free screen recorder</span></header>
-  <div id="player">
+<header>
+  <strong>OneTake</strong>
+  <a href="?#library" id="liblink">Library</a>
+</header>
+<main>
+  <div id="err"></div>
+  <section id="view-player" hidden>
     <video id="vid" controls playsinline></video>
-    <div class="bar"><span id="meta"></span><span id="views"></span></div>
-    <div class="trim">
-      <span>Trim:</span>
-      <span id="tl">0:00</span><input id="tstart" type="range" min="0" max="0" step="0.5" value="0">
-      <input id="tend" type="range" min="0" max="0" step="0.5" value="0">
-      <span id="tr">0:00</span>
-      <button id="savetrim" class="ghost">Save trim</button>
+    <div id="meta"></div>
+    <div id="trimpanel">
+      <input id="tstart" type="number" step="0.1" min="0" placeholder="trim start s">
+      <input id="tend" type="number" step="0.1" min="0" placeholder="trim end s">
+      <button id="tsave">Save trim</button>
     </div>
-  </div>
-  <h2>Comments</h2>
-  <form class="comment-form" id="cform">
-    <input name="name" placeholder="Your name" maxlength="60">
-    <textarea name="body" placeholder="Add a comment..." required maxlength="2000"></textarea>
-    <button type="submit">Post</button>
-  </form>
-  <p id="msg"></p>
-  <div id="comments"></div>
-</div>
+    <div id="trimmsg"></div>
+    <h3>Comments</h3>
+    <form id="cform">
+      <input id="cname" maxlength="60" placeholder="Name (optional)">
+      <textarea id="ctext" maxlength="2000" rows="3" placeholder="Comment" required></textarea>
+      <button type="submit">Post</button>
+    </form>
+    <div id="clist"></div>
+  </section>
+  <section id="view-library" hidden>
+    <h3>Library</h3>
+    <div id="liblist"></div>
+  </section>
+</main>
 <script src="config.js"></script>
 <script src="player.js"></script>
 </body>
