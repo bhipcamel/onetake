@@ -1,0 +1,19 @@
+{
+  "manifest_version": 3,
+  "name": "OneTake - Free Screen Recorder",
+  "short_name": "OneTake",
+  "version": "1.2.0",
+  "description": "Record your screen, tab or window with a webcam bubble. Instant shareable link, view counts, comments and trim. Free forever.",
+  "minimum_chrome_version": "102",
+  "permissions": ["storage", "downloads"],
+  "host_permissions": ["https://*.supabase.co/*"],
+  "action": {
+    "default_popup": "src/popup.html",
+    "default_title": "OneTake recorder"
+  },
+  "icons": {
+    "16": "icons/icon16.png",
+    "48": "icons/icon48.png",
+    "128": "icons/icon128.png"
+  }
+}
