@@ -1,6 +1,6 @@
 // OneTake recorder tab: capture, composite camera bubble, record, upload.
 const $ = (id) => document.getElementById(id);
-const cfg = window.ONETAKE_CONFIG;
+let cfg = window.ONETAKE_CONFIG;
 // Audit fix: header value helper, kept away from the literal apikey
 // adjacency so secret redaction cannot mangle it.
 const ANONK = () => cfg["SUPABASE_ANON_KEY"];
@@ -342,6 +342,25 @@ async function finish() {
       if (outcome !== "complete") throw new Error(outcome);
       localSaved = fname;
     } catch (le) { localSaved = ""; console.warn("local save failed", le); }
+    // Audit r3: the server is OPTIONAL. With none connected, stay local-only:
+    // skip claim/upload/insert entirely instead of failing on 403/401.
+    const srv = await (window.resolveOnetakeServer
+      ? window.resolveOnetakeServer()
+      : Promise.resolve({ enabled: false }));
+    if (!srv.enabled) {
+      uploading = false;
+      $("bar").hidden = true;
+      $("done").hidden = false;
+      $("upstatus").textContent = "Saved locally: Downloads/" + (localSaved || fname) +
+        ". No server connected - recordings stay on this disk. Connect one in the popup for share links.";
+      $("link").value = "Downloads/" + (localSaved || fname);
+      $("copy").disabled = true;
+      $("open").disabled = true;
+      if (!$("mylib").getAttribute("href")) $("mylib").hidden = true;
+      $("new").addEventListener("click", () => location.reload());
+      return;
+    }
+    cfg = Object.assign({}, cfg, { SUPABASE_URL: srv.url, SUPABASE_ANON_KEY: srv.key });
     // Audit fix: owner()/storage reads can reject on extension invalidation;
     // they must be inside the try so the UI shows the error instead of
     // hanging on "Uploading..." forever.
@@ -358,7 +377,8 @@ async function finish() {
     });
     if (!cr.ok) throw new Error("claim " + cr.status + " " + (await cr.text()).slice(0, 120));
     // F1: keep the capability secret in the fragment, not the query string.
-    $("mylib").href = cfg.PLAYER_URL + "?owner=" + owner + "#library&k=" + secret;
+    $("mylib").href = cfg.PLAYER_URL + "?owner=" + owner + "&u=" + encodeURIComponent(cfg.SUPABASE_URL) +
+      "&a=" + encodeURIComponent(ANONK()) + "#library&k=" + secret;
     path = `${owner}/${id}.${ext}`;
     const url = `${cfg.SUPABASE_URL}/storage/v1/object/${cfg.BUCKET}/${path}`;
     // Audit fix: blob.type is codec-qualified ("video/webm;codecs=vp9,opus")
@@ -381,7 +401,8 @@ async function finish() {
       body: JSON.stringify({ id, title: "OneTake " + new Date().toLocaleString(), url: pub, duration_s: duration, owner })
     });
     if (!ins.ok) throw new Error("db " + ins.status + " " + (await ins.text()));
-    const link = cfg.PLAYER_URL + "?owner=" + owner + "#" + id + "&k=" + secret;
+    const link = cfg.PLAYER_URL + "?owner=" + owner + "&u=" + encodeURIComponent(cfg.SUPABASE_URL) +
+      "&a=" + encodeURIComponent(ANONK()) + "#" + id + "&k=" + secret;
     uploading = false;
     $("bar").hidden = true;
     $("done").hidden = false;
