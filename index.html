@@ -50,8 +50,8 @@ ul.lib .when { font-size: 11px; color: #8a8fa3; margin-left: 6px; }
   </div>
   <h2>Comments</h2>
   <form class="comment-form" id="cform">
-    <input name="name" placeholder="Your name">
-    <textarea name="body" placeholder="Add a comment..." required></textarea>
+    <input name="name" placeholder="Your name" maxlength="60">
+    <textarea name="body" placeholder="Add a comment..." required maxlength="2000"></textarea>
     <button type="submit">Post</button>
   </form>
   <p id="msg"></p>
